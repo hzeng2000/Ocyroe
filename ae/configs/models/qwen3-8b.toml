@@ -1,0 +1,133 @@
+[server]
+model_path = "${OCYROE_MODELS}/Qwen/Qwen3-8B"
+host = "127.0.0.1"
+port = 39100
+tp_size = 1
+dtype = "bfloat16"
+attention_backend = "flashinfer"
+mem_fraction_static = 0.80
+context_length = 40960
+max_running_requests = 1
+page_size = 1
+random_seed = 42
+stream_interval = 1
+trust_remote_code = true
+
+[workload]
+top_p = 1.0
+top_k = -1
+seed = 42
+context_reserve = 128
+
+[collection]
+min_prompt_tokens = 8
+max_prompt_tokens = 16384
+
+[environment]
+OMP_NUM_THREADS = "4"
+SGLANG_PLUGINS = "none"
+
+[methods.ar]
+description = "Autoregressive target"
+
+[methods.eagle3.server]
+speculative_algorithm = "EAGLE3"
+speculative_draft_model_path = "${OCYROE_MODELS}/AngelSlim/Qwen3-8B_eagle3"
+speculative_num_steps = 3
+speculative_eagle_topk = 4
+speculative_num_draft_tokens = 16
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.dflash.server]
+speculative_algorithm = "DFLASH"
+speculative_draft_model_path = "${OCYROE_MODELS}/z-lab/Qwen3-8B-DFlash-b16"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 16
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.domino.server]
+speculative_algorithm = "DOMINO"
+speculative_draft_model_path = "${OCYROE_MODELS}/Huang2020/Qwen3-8B-Domino-b16"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 16
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.domino.environment]
+SGLANG_PLUGINS = "dominotree"
+
+[methods.ddtree.server]
+speculative_algorithm = "DDTREE"
+speculative_draft_model_path = "${OCYROE_MODELS}/z-lab/Qwen3-8B-DFlash-b16"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 33
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.ddtree.environment]
+SGLANG_PLUGINS = "ocyroe_ddtree"
+
+[methods.dominotree.server]
+speculative_algorithm = "DOMINOTREE"
+speculative_draft_model_path = "${OCYROE_MODELS}/Huang2020/Qwen3-8B-Domino-b16"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 16
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.dominotree.environment]
+SGLANG_PLUGINS = "dominotree"
+DOMINOTREE_TREE_BUDGET = "32"
+DOMINOTREE_STEP_TIMING = "0"
+
+[methods.dspark.server]
+speculative_algorithm = "DSPARK"
+speculative_draft_model_path = "${OCYROE_MODELS}/deepseek-ai/dspark_qwen3_8b_block7"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 8
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.draft_training.server]
+speculative_algorithm = "DOMINOTREE"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 16
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.draft_training.environment]
+SGLANG_PLUGINS = "dominotree"
+DOMINOTREE_TREE_BUDGET = "32"
+DOMINOTREE_STEP_TIMING = "0"
+
+[methods.prefix_verification.server]
+speculative_algorithm = "DOMINOTREE"
+speculative_draft_model_path = "${OCYROE_MODELS}/Huang2020/Qwen3-8B-Domino-b16"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 16
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.prefix_verification.environment]
+SGLANG_PLUGINS = "dominotree"
+DOMINOTREE_TREE_BUDGET = "32"
+DOMINOTREE_STEP_TIMING = "0"
+
+[methods.prefix_verification.runtime]
+module = "ocyroe.runtime.server"
+
+[methods.ocyroe.server]
+speculative_algorithm = "DOMINOTREE"
+speculative_num_steps = 1
+speculative_eagle_topk = 1
+speculative_num_draft_tokens = 16
+speculative_draft_attention_backend = "flashinfer"
+
+[methods.ocyroe.environment]
+SGLANG_PLUGINS = "dominotree"
+DOMINOTREE_TREE_BUDGET = "32"
+DOMINOTREE_STEP_TIMING = "0"
+
+[methods.ocyroe.runtime]
+module = "ocyroe.runtime.server"

@@ -1,0 +1,15 @@
+[domino_tree]
+repository = "https://github.com/slin-zhq/Domino-Tree.git"
+revision = "6f5a2bfec7bb07bfbe98800d741bd6c30b0ceb0d"
+package = "sglang_dominotree"
+compatibility_patch = "patches/dominotree-sglang.patch"
+
+[sglang]
+repository = "https://github.com/sgl-project/sglang.git"
+revision = "c757c4bb7c55d1eb69fdb2bdc6e6fb8507acb7a0"
+compatibility_patch = "patches/sglang-deepspec-dflash.patch"
+
+[specforge]
+repository = "https://github.com/sgl-project/SpecForge.git"
+revision = "f40a717e194063839e656130c5907e315be12966"
+capture_plugin = "plugins/sglang-spec-capture"

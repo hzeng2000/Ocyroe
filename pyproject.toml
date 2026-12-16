@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ocyroe"
+version = "0.1.0"
+description = "Draft training and efficient verification for speculative decoding"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = ["httpx>=0.28,<0.29"]
+
+[project.optional-dependencies]
+data = ["datasets>=3", "huggingface-hub>=0.34", "transformers>=4.51", "pyarrow>=19"]
+
+[project.entry-points."sglang.srt.plugins"]
+ocyroe_ddtree = "ocyroe.runtime.ddtree:register_plugin"
+
+[tool.setuptools.packages.find]
+where = ["src"]

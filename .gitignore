@@ -1,0 +1,38 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Environments, dependencies and generated artifacts
+.venv*/
+.python/
+.cache/
+uv.lock
+/third_party/
+/models/
+/datasets/
+/data/
+/results/
+/checkpoints/
+/outputs/
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.log
+*.pid
+
+# Python and editor outputs
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.ruff_cache/
+.coverage*
+.idea/
+.vscode/

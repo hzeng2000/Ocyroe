@@ -1,0 +1,109 @@
+--- a/srt/models/dspark.py
++++ b/srt/models/dspark.py
+@@ -385,11 +385,10 @@
+ 
+ def build_markov_head(config) -> Optional[nn.Module]:
+     markov_rank = int(getattr(config, "markov_rank", 0))
+-    if markov_rank <= 0:
+-        raise ValueError(
+-            "DSpark requires markov_rank > 0 (the Markov head is the core of the "
+-            f"semi-AR draft); got markov_rank={markov_rank}."
+-        )
++    if markov_rank < 0:
++        raise ValueError(f"markov_rank must be nonnegative; got {markov_rank}.")
++    if markov_rank == 0:
++        return None
+     markov_head_type = str(getattr(config, "markov_head_type", "vanilla")).lower()
+     vocab_size = int(config.vocab_size)
+     hidden_size = int(config.hidden_size)
+@@ -528,11 +527,6 @@
+         self._base_logits_gatherer: Optional[MultimemAllGatherer] = None
+         self.logits_mup_width_multiplier = None
+         dspark_config = parse_dspark_draft_config(draft_hf_config=config)
+-        if not dspark_config.require_markov():
+-            raise ValueError(
+-                "DSpark draft requires markov_rank > 0, "
+-                f"got markov_rank={dspark_config.markov_rank}."
+-            )
+         self.gamma = int(dspark_config.resolve_gamma(default=self.block_size))
+         self.sample_from_anchor = get_dspark_sample_from_anchor(config)
+         if self.is_nemotron_35_draft:
+@@ -606,7 +600,7 @@
+         if self.logits_mup_width_multiplier:
+             hidden = hidden / self.logits_mup_width_multiplier
+         local_logits = project_through_lm_head(hidden, self.lm_head)
+-        if self.markov_head.vocab_shard is not None:
++        if self.markov_head is not None and self.markov_head.vocab_shard is not None:
+             return local_logits, confidence_features
+         if self._base_logits_gatherer is not None:
+             full_logits = self._base_logits_gatherer(local_logits)
+--- a/srt/speculative/dspark_components/dspark_config.py
++++ b/srt/speculative/dspark_components/dspark_config.py
+@@ -92,12 +92,6 @@
+     verify window, mask token) from the draft checkpoint config, with
+     server_args.speculative_num_draft_tokens taking precedence for gamma."""
+     draft_config = parse_dspark_draft_config(draft_hf_config=draft_hf_config)
+-    if not draft_config.require_markov():
+-        raise ValueError(
+-            "DSpark draft requires markov_rank > 0; got "
+-            f"markov_rank={draft_config.markov_rank}."
+-        )
+-
+     if speculative_num_draft_tokens is None:
+         gamma = int(draft_config.resolve_gamma(default=None) or 0)
+         if gamma < 1:
+--- a/srt/speculative/dspark_components/dspark_draft.py
++++ b/srt/speculative/dspark_components/dspark_draft.py
+@@ -271,6 +271,13 @@
+     """Returns the drafted tokens and the [bs, gamma, width] step logits, written
+     to ``logits_out`` or allocated here; width is the vocab, or this rank's vocab
+     shard with ``sharded_accept``. A greedy draft keeps no logits."""
++    if markov_head is None:
++        if not greedy_draft:
++            raise ValueError("A draft without a Markov head requires greedy_draft=True.")
++        tokens = base_logits.argmax(dim=-1)
++        if tp_sync is not None:
++            tokens = tp_sync.sync(SpecTpSyncSite.DSPARK_DRAFT, tokens)
++        return tokens, None
+     bs, gamma = base_logits.shape[:2]
+     if not greedy_draft and logits_out is None:
+         width = step_logits_width(markov_head, base_logits.shape[-1], sharded_accept)
+--- a/srt/speculative/dspark_components/dspark_draft_sampler.py
++++ b/srt/speculative/dspark_components/dspark_draft_sampler.py
+@@ -48,6 +48,8 @@
+     ):
+         self.model = model
+         self.markov_head = model.markov_head
++        if self.markov_head is None and not greedy_draft:
++            raise ValueError("A draft without a Markov head requires greedy_draft=True.")
+         self.gamma = int(gamma)
+         self.sample_from_anchor = bool(model.sample_from_anchor)
+         self.query_token_num = self.gamma if self.sample_from_anchor else self.gamma + 1
+@@ -232,9 +234,10 @@
+ 
+     if gamma <= 0:
+         return _eager("gamma<=0")
+-    if draft_model.markov_head is None:
+-        return _eager("no markov head")
+-    megakernel_sampler = megakernel_draft_sampler(draft_model)
++    megakernel_sampler = (
++        megakernel_draft_sampler(draft_model)
++        if draft_model.markov_head is not None else None
++    )
+     if tp_rank == 0:
+         logger.info(
+             "DSpark draft proposal (%s) folded into the draft cuda graph%s.",
+--- a/srt/model_executor/model_runner_components/spec_aux_hidden_state.py
++++ b/srt/model_executor/model_runner_components/spec_aux_hidden_state.py
+@@ -265,11 +265,6 @@
+             dspark_draft_config = parse_dspark_draft_config(
+                 draft_hf_config=draft_model_config.hf_config
+             )
+-            if not dspark_draft_config.require_markov():
+-                raise ValueError(
+-                    "DSPARK requires markov_rank > 0 in the draft config, "
+-                    f"got markov_rank={dspark_draft_config.markov_rank}."
+-                )
+             if dspark_draft_config.target_layer_ids is not None:
+                 target_layer_ids = list(dspark_draft_config.target_layer_ids)
+                 # Dense DSpark drafts build num_hidden_layers stages instead.

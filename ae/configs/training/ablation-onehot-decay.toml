@@ -1,0 +1,22 @@
+[training]
+seed = 20261031
+epochs = 1
+anchors_per_trajectory = 256
+validation_anchors = 64
+teacher_topk = 128
+accumulation_trajectories = 8
+learning_rate = 0.00004
+warmup_ratio = 0.04
+validation_interval = 3000
+max_checkpoints = 2
+early_stop_patience = 6
+prefetch_trajectories = 3
+training_attention = "flex_attention"
+objective_chunk_blocks = 32
+auxiliary_weight = 0.25
+depth_decay = 0.95
+validation_node_topk = 8
+validation_corr_topm = 64
+validation_tree_budget = 32
+supervision = "onehot"
+auxiliary_schedule = "linear_decay"

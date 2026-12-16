@@ -1,0 +1,362 @@
+# Adapt the pinned DominoTree plugin to the SGLang revision in configs/upstream.toml.
+diff --git a/sglang_dominotree/src/dominotree_sglang/__init__.py b/sglang_dominotree/src/dominotree_sglang/__init__.py
+index e1264d5..4ce841c 100644
+--- a/sglang_dominotree/src/dominotree_sglang/__init__.py
++++ b/sglang_dominotree/src/dominotree_sglang/__init__.py
+@@ -49,6 +49,9 @@ def _build_spec_class(algo_name: str = "DOMINO"):
+         def is_dflash(self) -> bool:
+             return True
+ 
++        def is_dflash_family(self) -> bool:
++            return True
++
+         def supports_target_verify_for_draft(self) -> bool:
+             # DFLASH enum returns is_dflash() -> True.
+             return True
+@@ -65,13 +68,17 @@ def _build_spec_class(algo_name: str = "DOMINO"):
+             return False
+ 
+         def create_future_map(
+-            self, device, req_to_token_pool, needs_cpu_seq_lens: bool = True
++            self, device, req_to_token_pool, needs_cpu_seq_lens: bool = True,
++            needs_confidence_relay: bool = False,
+         ):
+             # Mirror the enum's implementation (scheduler.py:1236 calls this
+             # unconditionally). Base CustomSpecAlgo does not define it.
+             from sglang.srt.managers.overlap_utils import FutureMap
+ 
+-            return FutureMap(device, self, req_to_token_pool, needs_cpu_seq_lens)
++            return FutureMap(
++                device, self, req_to_token_pool, needs_cpu_seq_lens,
++                needs_confidence_relay=needs_confidence_relay,
++            )
+ 
+         def handle_server_args(self, server_args) -> None:
+             # Reuse ALL of DFLASH's server-arg normalization (num_steps=1,
+@@ -182,7 +189,7 @@ def _install_dflash_custom_mask_graph_hook() -> None:
+     """
+     try:
+         import sglang.srt.speculative.dflash_utils as _du
+-        from sglang.srt.server_args import get_global_server_args
++        from sglang.srt.runtime_context import get_spec
+     except Exception as e:  # pragma: no cover - defensive
+         logger.warning("DOMINOTREE: custom-mask graph hook not installed (%s).", e)
+         return
+@@ -194,7 +201,7 @@ def _install_dflash_custom_mask_graph_hook() -> None:
+ 
+     def _wrapper(attn_backend):
+         try:
+-            algo = get_global_server_args().speculative_algorithm
++            algo = get_spec().speculative_algorithm
+         except Exception:
+             algo = None
+         if algo == "DOMINOTREE" and _du._DFLASH_VERIFY_SKIP_CUSTOM_MASK_BACKENDS:
+@@ -221,9 +228,9 @@ _HYBRID_DIAG_FLAT_GDN = os.environ.get("DOMINOTREE_DIAG_FLAT_GDN", "0") == "1"
+ 
+ def _is_dominotree_server() -> bool:
+     try:
+-        from sglang.srt.server_args import get_global_server_args
++        from sglang.srt.runtime_context import get_spec
+ 
+-        return get_global_server_args().speculative_algorithm == "DOMINOTREE"
++        return get_spec().speculative_algorithm == "DOMINOTREE"
+     except Exception:
+         return False
+ 
+@@ -303,10 +310,10 @@ def _install_hybrid_tree_verify_hooks() -> None:
+         return
+     if not getattr(orig_dedup, "_dominotree_wrapped", False):
+
+-        def _dedup(is_npu, is_cpu, speculative_eagle_topk):
++        def _dedup(*args, **kwargs):
+             if _is_dominotree_server():
+                 return False  # dense per-node conv windows: tree-safe
+-            return orig_dedup(is_npu, is_cpu, speculative_eagle_topk)
++            return orig_dedup(*args, **kwargs)
+
+         _dedup._dominotree_wrapped = True
+         _mp.conv_window_dedup_enabled = _dedup
+diff --git a/sglang_dominotree/src/dominotree_sglang/sizing.py b/sglang_dominotree/src/dominotree_sglang/sizing.py
+index ab8ef9a..c866728 100644
+--- a/sglang_dominotree/src/dominotree_sglang/sizing.py
++++ b/sglang_dominotree/src/dominotree_sglang/sizing.py
+@@ -10,34 +10,11 @@ from typing import Iterator, Optional
+ def draft_sized_server_args(
+     server_args, draft_block_size: Optional[int]
+ ) -> Iterator[Optional[int]]:
+-    """Temporarily size draft-worker construction by the drafter's depth.
++    """Use the draft depth during worker construction; preserve target tree width."""
++    from sglang.srt.runtime_context import get_spec
+ 
+-    ``speculative_num_draft_tokens`` carries the target verify node count for
+-    DominoTree (tree budget plus root), but upstream DFLASH also uses it while
+-    constructing the draft worker.  Yield the preserved target node count while
+-    temporarily replacing the shared field with ``draft_block_size``.  Always
+-    restore it, including when draft-worker construction raises.
+-    """
+-    if server_args is None:
+-        yield None
+-        return
+-
+-    raw_verify_num_nodes = getattr(
+-        server_args, "speculative_num_draft_tokens", None
+-    )
+-    verify_num_nodes = (
+-        int(raw_verify_num_nodes) if raw_verify_num_nodes is not None else None
+-    )
+-    block_size = int(draft_block_size) if draft_block_size else None
+-    changed = (
+-        verify_num_nodes is not None
+-        and block_size is not None
+-        and verify_num_nodes != block_size
+-    )
+-    if changed:
+-        server_args.speculative_num_draft_tokens = block_size
+-    try:
++    spec = get_spec()
++    verify_num_nodes = int(spec.speculative_num_draft_tokens)
++    block_size = int(draft_block_size or verify_num_nodes)
++    with spec.override(speculative_num_draft_tokens=block_size):
+         yield verify_num_nodes
+-    finally:
+-        if changed:
+-            server_args.speculative_num_draft_tokens = verify_num_nodes
+diff --git a/sglang_dominotree/src/dominotree_sglang/worker.py b/sglang_dominotree/src/dominotree_sglang/worker.py
+index 31f6900..7c6007a 100644
+--- a/sglang_dominotree/src/dominotree_sglang/worker.py
++++ b/sglang_dominotree/src/dominotree_sglang/worker.py
+@@ -38,6 +38,7 @@ import torch
+
+ from sglang.srt.distributed import get_tp_group
+ from sglang.srt.speculative.dflash_worker_v2 import DFlashWorkerV2
++from sglang.srt.speculative.spec_utils import draft_tp_context
+
+ from .config import is_dflash_domino_projector
+ from .domino_helper import DFlashDominoHelper
+@@ -209,12 +210,17 @@ class DominoWorkerV2(DFlashWorkerV2):
+             bool(getattr(self.draft_model, "shift_label", False)),
+         )
+ 
+-    def forward_batch_generation(self, model_worker_batch, on_publish=None):
++    def forward_batch_generation(
++        self, model_worker_batch, on_publish=None, grammar_barrier=None, pp_proxy_tensors=None
++    ):
+         if self.domino_rollout is None:
+-            return super().forward_batch_generation(model_worker_batch, on_publish)
++            return super().forward_batch_generation(
++                model_worker_batch, on_publish, grammar_barrier=grammar_barrier,
++                pp_proxy_tensors=pp_proxy_tensors,
++            )
+ 
+         spec_info = getattr(model_worker_batch, "spec_info", None)
+-        verified_id = getattr(spec_info, "verified_id", None)
++        verified_id = getattr(spec_info, "bonus_tokens", None)
+ 
+         captured: dict = {}
+         orig_draft_forward = self.draft_model_runner.forward
+@@ -257,7 +263,10 @@ class DominoWorkerV2(DFlashWorkerV2):
+         self.draft_model_runner.forward = _capture_draft_forward
+         self._greedy_sample_from_vocab_parallel_head = _domino_sample_draft_block
+         try:
+-            return super().forward_batch_generation(model_worker_batch, on_publish)
++            return super().forward_batch_generation(
++                model_worker_batch, on_publish, grammar_barrier=grammar_barrier,
++                pp_proxy_tensors=pp_proxy_tensors,
++            )
+         finally:
+             self.draft_model_runner.forward = orig_draft_forward
+             self._greedy_sample_from_vocab_parallel_head = orig_greedy
+@@ -374,16 +383,10 @@ def _detect_hybrid_gdn_target(target_mr) -> bool:
+     fail closed. (The previous detector read attributes via ``getattr(..,
+     None)`` inside ``except Exception: False`` -- it failed OPEN.)
+     """
+-    try:
+-        mambaish = target_mr.mambaish_config
+-        hybrid_gdn = target_mr.hybrid_gdn_config
+-    except AttributeError as e:
+-        raise RuntimeError(
+-            "DOMINOTREE cannot determine whether the target is a Mamba/hybrid "
+-            "model (ModelRunner.mambaish_config / .hybrid_gdn_config are missing "
+-            "on this SGLang build). Refusing to start rather than risk verifying "
+-            "recurrent layers as a flat chain."
+-        ) from e
++    from sglang.srt.configs.hybrid_arch import hybrid_gdn_config, mambaish_config
++
++    mambaish = mambaish_config(target_mr.model_config)
++    hybrid_gdn = hybrid_gdn_config(target_mr.model_config)
+     if mambaish is None:
+         return False
+     if hybrid_gdn is None:
+@@ -561,7 +564,19 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+                 bool(getattr(self.draft_model, "shift_label", False)),
+             )
+ 
+-    def forward_batch_generation(self, model_worker_batch, on_publish=None):
++    def _maybe_build_draft_sampler(self):
++        # The tree builder consumes raw draft hidden states, not chain samples.
++        return None
++
++    def init_cuda_graphs(self):
++        from sglang.srt.runtime_context import get_spec
++
++        with get_spec().override(speculative_num_draft_tokens=self.block_size):
++            super().init_cuda_graphs()
++
++    def forward_batch_generation(
++        self, model_worker_batch, on_publish=None, grammar_barrier=None, pp_proxy_tensors=None
++    ):
+         # P5 per-request guards — BEFORE any routing (tree OR chain), so an
+         # unsupported request fails with a clear error instead of silently
+         # producing wrong output. First line of defense is upstream's
+@@ -576,7 +591,9 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+         # Any fallback that can reach the chain DECODE verify must go through
+         # _chain_fallback (stale custom-mask graph replay; see class docstring).
+         if self.domino_rollout is None:
+-            return self._chain_fallback(model_worker_batch, on_publish)
++            return self._chain_fallback(
++                model_worker_batch, on_publish, grammar_barrier, pp_proxy_tensors
++            )
+ 
+         mode = model_worker_batch.forward_mode
+         if (
+@@ -585,7 +602,9 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+             or mode.is_idle()
+             or model_worker_batch.spec_info is None
+         ):
+-            return self._chain_fallback(model_worker_batch, on_publish)
++            return self._chain_fallback(
++                model_worker_batch, on_publish, grammar_barrier, pp_proxy_tensors
++            )
+ 
+         # P6: route BOTH greedy (T=0) and sampled (T>0) decode-verify through the
+         # TREE. The draft stays greedy at every temperature (our convention,
+@@ -597,9 +616,11 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+         # non-generation batches -> chain fallback.
+         sampling_info = getattr(model_worker_batch, "sampling_info", None)
+         if sampling_info is None:
+-            return self._chain_fallback(model_worker_batch, on_publish)
++            return self._chain_fallback(
++                model_worker_batch, on_publish, grammar_barrier, pp_proxy_tensors
++            )
+ 
+-        return self._tree_decode_forward(model_worker_batch, on_publish)
++        return self._tree_decode_forward(model_worker_batch, on_publish, pp_proxy_tensors)
+ 
+     # -- P5 correctness gate: guards + safe chain fallback -------------------
+ 
+@@ -642,7 +663,7 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+                 "without min_p, or use --speculative-algorithm DOMINO (chain)."
+             )
+ 
+-    def _chain_fallback(self, model_worker_batch, on_publish):
++    def _chain_fallback(self, model_worker_batch, on_publish, grammar_barrier=None, pp_proxy_tensors=None):
+         """Run the inherited Domino chain path, forcing its target verify EAGER
+         when the decode CUDA graph is enabled.
+ 
+@@ -689,11 +710,17 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+         target_model_runner = self.target_worker.model_runner
+         graph_runner = getattr(target_model_runner, "decode_cuda_graph_runner", None)
+         if not reaches_chain_verify or graph_runner is None:
+-            return super().forward_batch_generation(model_worker_batch, on_publish)
++            return super().forward_batch_generation(
++                model_worker_batch, on_publish, grammar_barrier=grammar_barrier,
++                pp_proxy_tensors=pp_proxy_tensors,
++            )
+ 
+         target_model_runner.decode_cuda_graph_runner = None
+         try:
+-            return super().forward_batch_generation(model_worker_batch, on_publish)
++            return super().forward_batch_generation(
++                model_worker_batch, on_publish, grammar_barrier=grammar_barrier,
++                pp_proxy_tensors=pp_proxy_tensors,
++            )
+         finally:
+             target_model_runner.decode_cuda_graph_runner = graph_runner
+ 
+@@ -773,7 +800,7 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+             ForwardBatch,
+             ForwardMode,
+         )
+-        from sglang.srt.speculative.eagle_info_v2 import assign_extend_cache_locs_func
++        from sglang.kernels.ops.speculative.cache_locs import assign_extend_cache_locs_func
+         from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
+ 
+         device = self.device
+@@ -781,7 +808,7 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+         n = int(self.block_size)
+         draft_input = model_worker_batch.spec_info
+         prefix_lens = model_worker_batch.seq_lens
+-        verified = draft_input.verified_id.view(-1)
++        verified = draft_input.bonus_tokens.view(-1)
+ 
+         target_model = self.target_worker.model_runner.model
+         embed_module = target_model.get_input_embeddings()
+@@ -814,15 +841,24 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+             req_pool_indices=model_worker_batch.req_pool_indices,
+             seq_lens=prefix_lens,
+             out_cache_loc=block_cache_loc,
+-            seq_lens_sum=int(prefix_lens.sum().item()),
+-            seq_lens_cpu=seq_lens_cpu,
++            seq_lens_sum=int(seq_lens_cpu.sum()) + bs * n,
++            # DFlash's host attention plan includes the current draft block.
++            seq_lens_cpu=seq_lens_cpu + n,
+             positions=positions_2d.reshape(-1),
+             input_embeds=input_embeds,
+             spec_algorithm=SpeculativeAlgorithm.DFLASH,
+             spec_info=self._draft_block_spec_info,
+             capture_hidden_mode=CaptureHiddenMode.NULL,
+         )
+-        with torch.inference_mode():
++        plan = self.target_worker.model_runner.runner_ids.plan(
++            req_pool_indices=model_worker_batch.req_pool_indices,
++            seq_lens=prefix_lens,
++            seq_lens_cpu=seq_lens_cpu,
++            write_virtual=block_cache_loc,
++            read_extent=n,
++        )
++        plan.bind(forward_batch, self.draft_model_runner.runner_ids)
++        with torch.inference_mode(), draft_tp_context(self.draft_parallel_layout):
+             draft_out = self.draft_model_runner.forward(forward_batch).logits_output
+ 
+         draft_hidden = draft_out.hidden_states
+@@ -1323,8 +1359,10 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+             )
+             self._steps = []
+ 
+-    def _tree_decode_forward(self, model_worker_batch, on_publish):
+-        from sgl_kernel.speculative import reconstruct_indices_from_tree_mask
++    def _tree_decode_forward(self, model_worker_batch, on_publish, pp_proxy_tensors=None):
++        from sglang.kernels.ops.speculative.reconstruct_tree import (
++            reconstruct_indices_from_tree_mask_func as reconstruct_indices_from_tree_mask,
++        )
+ 
+         from sglang.srt.managers.scheduler import GenerationBatchResult
+         from sglang.srt.model_executor.forward_batch_info import CaptureHiddenMode
+@@ -1346,7 +1384,7 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+         n = int(self.tree_num_nodes)
+         prefix_lens = batch.seq_lens
+         draft_input = batch.spec_info
+-        verified = draft_input.verified_id.view(-1)
++        verified = draft_input.bonus_tokens.view(-1)
+ 
+         timing = getattr(self, "_step_timer", None)
+         if timing is None:
+@@ -1454,6 +1492,7 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+                 batch=None,
+                 forward_batch=verify_forward_batch,
+                 is_verify=True,
++                pp_proxy_tensors=pp_proxy_tensors,
+             )
+         logits_output = target_out.logits_output
+ 
+@@ -1522,9 +1561,8 @@ class DominoTreeWorkerV2(DominoWorkerV2):
+             predict.view(bs, n), 1, (accept_lens - 1).view(bs, 1).to(torch.int64)
+         ).view(-1)
+         next_draft_input = self._make_next_draft_input_decode(
+-            verified_id=bonus,
++            bonus_tokens=bonus,
+             new_seq_lens=new_seq_lens,
+-            cur_allocated_seq_lens_cpu=draft_input.reserved_seq_lens_cpu,
+         )
+         if timing:
+             timing.end_step()

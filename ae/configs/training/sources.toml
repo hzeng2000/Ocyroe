@@ -1,0 +1,13 @@
+[preparation]
+train_size = 50000
+validation_size = 2000
+seed = 20261031
+
+[preparation.weights]
+"nemotron:math" = 30
+"nemotron:code" = 20
+"nemotron:stem" = 10
+"nemotron:chat" = 10
+codealpaca = 10
+sharegpt = 5
+ultrachat = 15
