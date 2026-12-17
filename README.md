@@ -14,18 +14,27 @@ Experiments and released draft checkpoints cover Qwen3-4B, Qwen3-8B, and Qwen3-1
 
 ## Pretrained draft checkpoints
 
-| Checkpoint | Target model | Mode | Params | MATH-500 (H100, T=1) |
-|---|---|---|---:|---|
-| [naughtyrabbit/Qwen3-4B-Ocyroe-b16](https://huggingface.co/naughtyrabbit/Qwen3-4B-Ocyroe-b16) | `Qwen/Qwen3-4B` | Thinking (recommended for mixed traffic) | 588M | 644.3 tok/s (2.89× AR, τ=6.41) |
-| [naughtyrabbit/Qwen3-4B-Ocyroe-NonThinking-b16](https://huggingface.co/naughtyrabbit/Qwen3-4B-Ocyroe-NonThinking-b16) | `Qwen/Qwen3-4B` | Non-thinking | 588M | 909.2 tok/s (3.92× AR, τ=8.67) |
-| [naughtyrabbit/Qwen3-8B-Ocyroe-b16](https://huggingface.co/naughtyrabbit/Qwen3-8B-Ocyroe-b16) | `Qwen/Qwen3-8B` | Thinking | 1.10B | 524.0 tok/s (3.58× AR, τ=6.46) |
-| [naughtyrabbit/Qwen3-14B-Ocyroe-b16](https://huggingface.co/naughtyrabbit/Qwen3-14B-Ocyroe-b16) | `Qwen/Qwen3-14B` | Thinking | 1.84B | 361.5 tok/s (4.12× AR, τ=6.48) |
+| Target model | Mode | Draft params | MATH-500 (H100, T=1) | Download |
+|---|---|---:|---|---|
+| `Qwen/Qwen3-4B` | Thinking (recommended for mixed traffic) | 588M | 644.3 tok/s (2.89× AR, τ=6.41) | [Hugging Face](https://huggingface.co/naughtyrabbit/Qwen3-4B-Ocyroe-b16) · [ModelScope](https://modelscope.cn/models/NaughtyRabbit/Qwen3-4B-Ocyroe-b16) |
+| `Qwen/Qwen3-4B` | Non-thinking | 588M | 909.2 tok/s (3.92× AR, τ=8.67) | [Hugging Face](https://huggingface.co/naughtyrabbit/Qwen3-4B-Ocyroe-NonThinking-b16) · [ModelScope](https://modelscope.cn/models/NaughtyRabbit/Qwen3-4B-Ocyroe-NonThinking-b16) |
+| `Qwen/Qwen3-8B` | Thinking | 1.10B | 524.0 tok/s (3.58× AR, τ=6.46) | [Hugging Face](https://huggingface.co/naughtyrabbit/Qwen3-8B-Ocyroe-b16) · [ModelScope](https://modelscope.cn/models/NaughtyRabbit/Qwen3-8B-Ocyroe-b16) |
+| `Qwen/Qwen3-14B` | Thinking | 1.84B | 361.5 tok/s (4.12× AR, τ=6.48) | [Hugging Face](https://huggingface.co/naughtyrabbit/Qwen3-14B-Ocyroe-b16) · [ModelScope](https://modelscope.cn/models/NaughtyRabbit/Qwen3-14B-Ocyroe-b16) |
 
-Download any checkpoint with `hf download` and pass it via `--draft`:
+Download a checkpoint from either hub and pass its local directory via `--draft`.
+
+**Hugging Face**
 
 ```bash
 hf download naughtyrabbit/Qwen3-8B-Ocyroe-b16 \
   --local-dir "$OCYROE_MODELS/naughtyrabbit/Qwen3-8B-Ocyroe-b16"
+```
+
+**ModelScope**
+
+```bash
+modelscope download NaughtyRabbit/Qwen3-8B-Ocyroe-b16 \
+  --local_dir "$OCYROE_MODELS/NaughtyRabbit/Qwen3-8B-Ocyroe-b16"
 ```
 
 ## Setup
