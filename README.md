@@ -1,7 +1,8 @@
 # Ocyroe
 
+[![arXiv:2612.26162](https://img.shields.io/badge/arXiv-2612.26162-b31b1b.svg)](https://arxiv.org/abs/2612.26162)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![Models](https://img.shields.io/badge/HuggingFace-Checkpoints-yellow.svg)](#pretrained-draft-checkpoints)
+[![Hugging Face collection](https://img.shields.io/badge/Hugging%20Face-Checkpoints-yellow.svg)](https://huggingface.co/collections/naughtyrabbit/ocyroe-6b222710b5da0b60e4f001a9)
 
 **Ocyroe: Learning and Verifying Draft Trees for Long-Horizon Speculative Decoding**
 
@@ -212,7 +213,7 @@ If you find Ocyroe useful in your research, please cite our paper:
 @article{zeng2026ocyroe,
   title={Ocyroe: Learning and Verifying Draft Trees for Long-Horizon Speculative Decoding},
   author={Zeng, Hui and Wei, Xinran and Hou, Wenxuan and Wei, Zixiang and Xiang, Xuwen and Li, Hui and Zheng, Tianyang and Ju, Fusong and Xia, Huanhuan and Yang, Pengfei},
-  journal={arXiv preprint arXiv:XXXX.XXXXX},
+  journal={arXiv preprint arXiv:2612.26162},
   year={2026}
 }
 ```
