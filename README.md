@@ -3,6 +3,7 @@
 [![arXiv:2612.26162](https://img.shields.io/badge/arXiv-2612.26162-b31b1b.svg)](https://arxiv.org/abs/2612.26162)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Hugging Face collection](https://img.shields.io/badge/Hugging%20Face-Checkpoints-yellow.svg)](https://huggingface.co/collections/naughtyrabbit/ocyroe-6b222710b5da0b60e4f001a9)
+[![ModelScope collection](https://img.shields.io/badge/ModelScope-Checkpoints-624AFF.svg)](https://modelscope.cn/collections/NaughtyRabbit/Ocyroe)
 
 **Ocyroe: Learning and Verifying Draft Trees for Long-Horizon Speculative Decoding**
 
@@ -205,7 +206,9 @@ attributions and license texts are documented in [NOTICE.md](NOTICE.md) and
 We thank the authors and maintainers of
 [SGLang](https://github.com/sgl-project/sglang),
 [DSpark / DeepSpec](https://github.com/deepseek-ai/DeepSpec),
+[Domino](https://github.com/jianuo-huang/Domino),
 [DominoTree](https://github.com/slin-zhq/Domino-Tree),
+[LongSpec](https://github.com/sail-sg/LongSpec),
 [DFlash](https://github.com/z-lab/dflash),
 [EAGLE](https://github.com/SafeAILab/EAGLE),
 [FlashInfer](https://github.com/flashinfer-ai/flashinfer),
